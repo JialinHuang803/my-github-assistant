@@ -1,0 +1,96 @@
+import { getReposFromFile, setReposToFile } from "./repos-config";
+
+const DEFAULT_REPOS = [
+  "Azure/autorest.typescript",
+  "Azure/azure-sdk-for-js",
+  "Azure/azure-sdk-tools",
+  "Azure/azure-sdk-pr",
+  "Azure/sdk-release-request",
+];
+
+// electron-store v11 is ESM - use dynamic import and cache the instance
+let storeInstance: any = null;
+
+async function getStore(): Promise<any> {
+  if (storeInstance) return storeInstance;
+  const mod = await import("electron-store");
+  const Store = mod.default;
+  storeInstance = new Store({
+    defaults: {
+      githubToken: null,
+      username: null,
+      repos: DEFAULT_REPOS,
+      lastNotificationCheck: null as string | null,
+      dismissedNotifications: [] as string[],
+      lastCheckRunStates: {} as Record<string, string>,
+    },
+    encryptionKey: "github-assistant-v1",
+  });
+  return storeInstance;
+}
+
+export async function getToken(): Promise<string | null> {
+  const store = await getStore();
+  return store.get("githubToken");
+}
+
+export async function setToken(token: string): Promise<void> {
+  const store = await getStore();
+  store.set("githubToken", token);
+}
+
+export async function getUsername(): Promise<string | null> {
+  const store = await getStore();
+  return store.get("username");
+}
+
+export async function setUsername(username: string): Promise<void> {
+  const store = await getStore();
+  store.set("username", username);
+}
+
+export async function clearAuth(): Promise<void> {
+  const store = await getStore();
+  store.set("githubToken", null);
+  store.set("username", null);
+}
+
+export async function getRepos(): Promise<string[]> {
+  return getReposFromFile();
+}
+
+export async function setRepos(repos: string[]): Promise<void> {
+  setReposToFile(repos);
+}
+
+export { DEFAULT_REPOS };
+
+export async function getLastNotificationCheck(): Promise<string | null> {
+  const store = await getStore();
+  return store.get("lastNotificationCheck") as string | null;
+}
+
+export async function setLastNotificationCheck(timestamp: string): Promise<void> {
+  const store = await getStore();
+  store.set("lastNotificationCheck", timestamp);
+}
+
+export async function getDismissedNotifications(): Promise<string[]> {
+  const store = await getStore();
+  return store.get("dismissedNotifications") as string[];
+}
+
+export async function setDismissedNotifications(ids: string[]): Promise<void> {
+  const store = await getStore();
+  store.set("dismissedNotifications", ids);
+}
+
+export async function getLastCheckRunStates(): Promise<Record<string, string>> {
+  const store = await getStore();
+  return store.get("lastCheckRunStates") as Record<string, string>;
+}
+
+export async function setLastCheckRunStates(states: Record<string, string>): Promise<void> {
+  const store = await getStore();
+  store.set("lastCheckRunStates", states);
+}

@@ -1,0 +1,345 @@
+import React, { useState, useEffect } from "react";
+
+export function SettingsPage() {
+  const [repos, setRepos] = useState<string[]>([]);
+  const [newRepo, setNewRepo] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [success, setSuccess] = useState<string | null>(null);
+  const [configPath, setConfigPath] = useState<string>("");
+
+  // Validation state
+  const [validating, setValidating] = useState(false);
+  const [validationResults, setValidationResults] = useState<
+    Record<string, { valid: boolean; error?: string }>
+  >({});
+
+  // PAT update state
+  const [newToken, setNewToken] = useState("");
+  const [tokenSaving, setTokenSaving] = useState(false);
+  const [tokenError, setTokenError] = useState<string | null>(null);
+  const [tokenSuccess, setTokenSuccess] = useState<string | null>(null);
+
+  useEffect(() => {
+    Promise.all([
+      window.electronAPI.getRepos(),
+      window.electronAPI.getReposConfigPath(),
+    ]).then(([reposRes, pathRes]) => {
+      if (reposRes.success && reposRes.data) setRepos(reposRes.data);
+      if (pathRes.success && pathRes.data) setConfigPath(pathRes.data);
+      setLoading(false);
+    });
+  }, []);
+
+  // Listen for external config file changes
+  useEffect(() => {
+    const unsub = window.electronAPI.onReposChanged((updatedRepos) => {
+      setRepos(updatedRepos);
+      setValidationResults({});
+      setSuccess("Repos updated from config file.");
+    });
+    return unsub;
+  }, []);
+
+  const save = async (updated: string[]) => {
+    setSaving(true);
+    setError(null);
+    setSuccess(null);
+    try {
+      const res = await window.electronAPI.setRepos(updated);
+      if (res.success) {
+        setRepos(updated);
+        setSuccess("Saved. Refresh data to see changes.");
+      } else {
+        setError(res.error || "Failed to save");
+      }
+    } catch (err: any) {
+      setError(err.message || "Unexpected error");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const addRepo = async () => {
+    if (saving) return;
+    const trimmed = newRepo.trim();
+    if (!trimmed) return;
+
+    if (!/^[a-zA-Z0-9_.-]+\/[a-zA-Z0-9_.-]+$/.test(trimmed)) {
+      setError("Format must be owner/repo (e.g. Azure/azure-sdk-for-js)");
+      return;
+    }
+
+    if (repos.includes(trimmed)) {
+      setError("This repository is already in the list");
+      return;
+    }
+
+    setSaving(true);
+    setError(null);
+    setSuccess(null);
+
+    try {
+      const validation = await window.electronAPI.validateRepo(trimmed);
+      if (!validation.success) {
+        setError(validation.error || "Invalid repository");
+        return;
+      }
+
+      const updated = [...repos, trimmed];
+      const res = await window.electronAPI.setRepos(updated);
+      if (res.success) {
+        setRepos(updated);
+        setNewRepo("");
+        setSuccess("Repository added. Refresh data to see changes.");
+      } else {
+        setError(res.error || "Failed to save");
+      }
+    } catch (err: any) {
+      setError(err.message || "Unexpected error");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const removeRepo = async (repo: string) => {
+    const updated = repos.filter((r) => r !== repo);
+    await save(updated);
+  };
+
+  const handleKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      addRepo();
+    }
+  };
+
+  const validateAll = async () => {
+    if (validating) return;
+    setValidating(true);
+    setValidationResults({});
+    const results: Record<string, { valid: boolean; error?: string }> = {};
+    for (const repo of repos) {
+      try {
+        const res = await window.electronAPI.validateRepo(repo);
+        results[repo] = res.success
+          ? { valid: true }
+          : { valid: false, error: res.error || "Invalid" };
+      } catch (err: any) {
+        results[repo] = { valid: false, error: err.message || "Error" };
+      }
+      // Update progressively
+      setValidationResults({ ...results });
+    }
+    setValidating(false);
+  };
+
+  const openConfig = async () => {
+    await window.electronAPI.openReposConfig();
+  };
+
+  const updateToken = async () => {
+    if (tokenSaving) return;
+    const trimmed = newToken.trim();
+    if (!trimmed) return;
+
+    setTokenSaving(true);
+    setTokenError(null);
+    setTokenSuccess(null);
+
+    try {
+      const res = await window.electronAPI.updateToken(trimmed);
+      if (res.success) {
+        setNewToken("");
+        setTokenSuccess(`Token updated. Signed in as @${res.username}`);
+      } else {
+        setTokenError(res.error || "Invalid token");
+      }
+    } catch (err: any) {
+      setTokenError(err.message || "Unexpected error");
+    } finally {
+      setTokenSaving(false);
+    }
+  };
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center h-full">
+        <div className="animate-spin w-6 h-6 border-2 border-gray-300 border-t-blue-600 rounded-full" />
+      </div>
+    );
+  }
+
+  return (
+    <div className="p-6 max-w-3xl">
+      <h2 className="text-xl font-bold text-gray-900 mb-6">Settings</h2>
+
+      {error && (
+        <div className="mb-4 p-3 bg-red-50 border border-red-200 rounded-lg text-sm text-red-700">
+          {error}
+        </div>
+      )}
+      {success && (
+        <div className="mb-4 p-3 bg-green-50 border border-green-200 rounded-lg text-sm text-green-700">
+          {success}
+        </div>
+      )}
+
+      {/* Repositories */}
+      <div className="bg-white rounded-lg border border-gray-200 p-5">
+        <div className="flex items-center justify-between mb-1">
+          <h3 className="text-sm font-semibold text-gray-700">
+            Repositories
+          </h3>
+          <div className="flex gap-2">
+            <button
+              onClick={validateAll}
+              disabled={validating || repos.length === 0}
+              className="px-3 py-1 text-xs font-medium text-blue-600 bg-blue-50 border border-blue-200 rounded-lg hover:bg-blue-100 disabled:opacity-50 transition-colors"
+            >
+              {validating ? "Validating..." : "Validate All"}
+            </button>
+            <button
+              onClick={openConfig}
+              className="px-3 py-1 text-xs font-medium text-gray-600 bg-gray-50 border border-gray-200 rounded-lg hover:bg-gray-100 transition-colors"
+            >
+              Open Config File
+            </button>
+          </div>
+        </div>
+        <p className="text-xs text-gray-400 mb-1">
+          Issues and pull requests will be fetched from these repositories.
+        </p>
+        {configPath && (
+          <p className="text-[11px] text-gray-300 mb-4 font-mono break-all">
+            Config: {configPath}
+          </p>
+        )}
+
+        {/* Current repos */}
+        <div className="space-y-2 mb-4">
+          {repos.map((repo) => (
+            <div
+              key={repo}
+              className="flex items-center justify-between px-3 py-2 bg-gray-50 rounded-lg"
+            >
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="text-sm">📦</span>
+                <a
+                  onClick={() =>
+                    window.electronAPI.openExternal(
+                      `https://github.com/${repo}`
+                    )
+                  }
+                  className="text-sm text-blue-600 hover:underline cursor-pointer font-mono truncate"
+                >
+                  {repo}
+                </a>
+                {validationResults[repo] && (
+                  <span
+                    className={`text-xs flex-shrink-0 ${
+                      validationResults[repo].valid
+                        ? "text-green-600"
+                        : "text-red-500"
+                    }`}
+                    title={validationResults[repo].error || "Valid"}
+                  >
+                    {validationResults[repo].valid
+                      ? "✅"
+                      : `❌ ${validationResults[repo].error}`}
+                  </span>
+                )}
+              </div>
+              <button
+                onClick={() => removeRepo(repo)}
+                disabled={saving}
+                className="text-xs text-red-500 hover:text-red-700 disabled:opacity-50 flex-shrink-0 ml-2"
+              >
+                Remove
+              </button>
+            </div>
+          ))}
+          {repos.length === 0 && (
+            <p className="text-sm text-gray-400 py-2">
+              No repositories configured. Add one below.
+            </p>
+          )}
+        </div>
+
+        {/* Add repo */}
+        <div className="flex gap-2">
+          <input
+            type="text"
+            value={newRepo}
+            onChange={(e) => {
+              setNewRepo(e.target.value);
+              setError(null);
+              setSuccess(null);
+            }}
+            onKeyDown={handleKeyDown}
+            placeholder="owner/repo (e.g. Azure/azure-sdk-for-js)"
+            className="flex-1 px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 font-mono"
+            disabled={saving}
+          />
+          <button
+            onClick={addRepo}
+            disabled={saving || !newRepo.trim()}
+            className="px-4 py-2 bg-blue-600 text-white text-sm font-medium rounded-lg hover:bg-blue-700 disabled:opacity-50 transition-colors"
+          >
+            {saving ? "Validating..." : "Add"}
+          </button>
+        </div>
+      </div>
+
+      {/* Personal Access Token */}
+      <div className="bg-white rounded-lg border border-gray-200 p-5 mt-6">
+        <h3 className="text-sm font-semibold text-gray-700 mb-1">
+          Personal Access Token
+        </h3>
+        <p className="text-xs text-gray-400 mb-4">
+          Update your GitHub PAT. The token needs <strong>repo</strong> and <strong>read:user</strong> scopes.
+        </p>
+
+        {tokenError && (
+          <div className="mb-3 p-3 bg-red-50 border border-red-200 rounded-lg text-sm text-red-700">
+            {tokenError}
+          </div>
+        )}
+        {tokenSuccess && (
+          <div className="mb-3 p-3 bg-green-50 border border-green-200 rounded-lg text-sm text-green-700">
+            {tokenSuccess}
+          </div>
+        )}
+
+        <div className="flex gap-2">
+          <input
+            type="password"
+            value={newToken}
+            onChange={(e) => {
+              setNewToken(e.target.value);
+              setTokenError(null);
+              setTokenSuccess(null);
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                updateToken();
+              }
+            }}
+            placeholder="ghp_xxxxxxxxxxxxxxxxxxxx"
+            className="flex-1 px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 font-mono"
+            disabled={tokenSaving}
+          />
+          <button
+            onClick={updateToken}
+            disabled={tokenSaving || !newToken.trim()}
+            className="px-4 py-2 bg-blue-600 text-white text-sm font-medium rounded-lg hover:bg-blue-700 disabled:opacity-50 transition-colors"
+          >
+            {tokenSaving ? "Verifying..." : "Update"}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

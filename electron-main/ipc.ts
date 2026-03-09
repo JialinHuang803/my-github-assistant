@@ -1,0 +1,252 @@
+import { ipcMain, shell } from "electron";
+import { Octokit } from "@octokit/rest";
+import { getToken, getUsername, getRepos, setRepos } from "./store";
+import { getReposConfigPath } from "./repos-config";
+
+function parseRepo(fullName: string): { owner: string; repo: string } {
+  const [owner, repo] = fullName.split("/");
+  return { owner, repo };
+}
+
+async function getOctokit(): Promise<Octokit> {
+  const token = await getToken();
+  if (!token) throw new Error("Not authenticated");
+  return new Octokit({ auth: token });
+}
+
+interface FetchOptions {
+  state?: "open" | "closed" | "all";
+}
+
+async function fetchMyIssues(opts: FetchOptions = {}) {
+  const octokit = await getOctokit();
+  const username = await getUsername();
+  if (!username) throw new Error("Username not available");
+
+  const repos = await getRepos();
+  const allIssues: any[] = [];
+
+  for (const fullName of repos) {
+    const { owner, repo } = parseRepo(fullName);
+    try {
+      // Fetch issues where user is involved (assigned, mentioned, created)
+      const { data: issues } = await octokit.issues.listForRepo({
+        owner,
+        repo,
+        state: opts.state || "open",
+        per_page: 100,
+      });
+
+      // Filter to only actual issues (not PRs) involving the user
+      const userIssues = issues
+        .filter((issue) => !issue.pull_request)
+        .filter(
+          (issue) =>
+            issue.user?.login === username ||
+            issue.assignees?.some((a) => a.login === username) ||
+            issue.body?.includes(`@${username}`)
+        )
+        .map((issue) => ({
+          id: issue.id,
+          number: issue.number,
+          title: issue.title,
+          state: issue.state,
+          repo: `${owner}/${repo}`,
+          url: issue.html_url,
+          user: issue.user?.login,
+          assignees: issue.assignees?.map((a) => a.login) || [],
+          labels: issue.labels.map((l: any) =>
+            typeof l === "string" ? l : l.name
+          ),
+          createdAt: issue.created_at,
+          updatedAt: issue.updated_at,
+          comments: issue.comments,
+          involvement: getInvolvement(issue, username),
+        }));
+
+      allIssues.push(...userIssues);
+    } catch (error: any) {
+      console.error(`Error fetching issues from ${owner}/${repo}:`, error.message);
+    }
+  }
+
+  return allIssues.sort(
+    (a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()
+  );
+}
+
+async function fetchMyPullRequests(opts: FetchOptions = {}) {
+  const octokit = await getOctokit();
+  const username = await getUsername();
+  if (!username) throw new Error("Username not available");
+
+  const repos = await getRepos();
+  const allPRs: any[] = [];
+
+  for (const fullName of repos) {
+    const { owner, repo } = parseRepo(fullName);
+    try {
+      const { data: pulls } = await octokit.pulls.list({
+        owner,
+        repo,
+        state: opts.state || "open",
+        per_page: 100,
+      });
+
+      const userPRs = pulls
+        .filter(
+          (pr) =>
+            pr.user?.login === username ||
+            pr.assignees?.some((a) => a.login === username) ||
+            pr.requested_reviewers?.some((r: any) => r.login === username)
+        )
+        .map((pr) => ({
+          id: pr.id,
+          number: pr.number,
+          title: pr.title,
+          state: pr.state,
+          draft: pr.draft,
+          merged: pr.merged_at !== null,
+          repo: `${owner}/${repo}`,
+          url: pr.html_url,
+          user: pr.user?.login,
+          assignees: pr.assignees?.map((a) => a.login) || [],
+          reviewers:
+            pr.requested_reviewers
+              ?.filter((r: any) => r.login)
+              .map((r: any) => r.login) || [],
+          labels: pr.labels.map((l: any) =>
+            typeof l === "string" ? l : l.name
+          ),
+          createdAt: pr.created_at,
+          updatedAt: pr.updated_at,
+          head: pr.head.ref,
+          base: pr.base.ref,
+          involvement: getPRInvolvement(pr, username),
+        }));
+
+      allPRs.push(...userPRs);
+    } catch (error: any) {
+      console.error(`Error fetching PRs from ${owner}/${repo}:`, error.message);
+    }
+  }
+
+  return allPRs.sort(
+    (a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()
+  );
+}
+
+function getInvolvement(issue: any, username: string): string[] {
+  const roles: string[] = [];
+  if (issue.user?.login === username) roles.push("author");
+  if (issue.assignees?.some((a: any) => a.login === username))
+    roles.push("assignee");
+  if (issue.body?.includes(`@${username}`)) roles.push("mentioned");
+  return roles;
+}
+
+function getPRInvolvement(pr: any, username: string): string[] {
+  const roles: string[] = [];
+  if (pr.user?.login === username) roles.push("author");
+  if (pr.assignees?.some((a: any) => a.login === username))
+    roles.push("assignee");
+  if (pr.requested_reviewers?.some((r: any) => r.login === username))
+    roles.push("reviewer");
+  return roles;
+}
+
+// Cache for reducing API calls
+let issuesCache: { data: any[]; timestamp: number } | null = null;
+let prsCache: { data: any[]; timestamp: number } | null = null;
+const CACHE_TTL = 2 * 60 * 1000; // 2 minutes
+
+export function registerDataIpc() {
+  ipcMain.handle("github:issues", async () => {
+    try {
+      if (issuesCache && Date.now() - issuesCache.timestamp < CACHE_TTL) {
+        return { success: true, data: issuesCache.data };
+      }
+      const issues = await fetchMyIssues();
+      issuesCache = { data: issues, timestamp: Date.now() };
+      return { success: true, data: issues };
+    } catch (error: any) {
+      return { success: false, error: error.message, data: [] };
+    }
+  });
+
+  ipcMain.handle("github:pulls", async () => {
+    try {
+      if (prsCache && Date.now() - prsCache.timestamp < CACHE_TTL) {
+        return { success: true, data: prsCache.data };
+      }
+      const prs = await fetchMyPullRequests();
+      prsCache = { data: prs, timestamp: Date.now() };
+      return { success: true, data: prs };
+    } catch (error: any) {
+      return { success: false, error: error.message, data: [] };
+    }
+  });
+
+  ipcMain.handle("github:refresh", async () => {
+    try {
+      issuesCache = null;
+      prsCache = null;
+      const [issues, prs] = await Promise.all([
+        fetchMyIssues(),
+        fetchMyPullRequests(),
+      ]);
+      issuesCache = { data: issues, timestamp: Date.now() };
+      prsCache = { data: prs, timestamp: Date.now() };
+      return { success: true, issues, prs };
+    } catch (error: any) {
+      return { success: false, error: error.message };
+    }
+  });
+
+  ipcMain.handle("settings:get-repos", async () => {
+    return { success: true, data: await getRepos() };
+  });
+
+  ipcMain.handle("settings:set-repos", async (_event: any, repos: string[]) => {
+    try {
+      await setRepos(repos);
+      // Invalidate caches when repos change
+      issuesCache = null;
+      prsCache = null;
+      return { success: true };
+    } catch (error: any) {
+      return { success: false, error: error.message };
+    }
+  });
+
+  ipcMain.handle("settings:validate-repo", async (_event: any, repoFullName: string) => {
+    try {
+      const octokit = await getOctokit();
+      const { owner, repo } = parseRepo(repoFullName);
+      await octokit.repos.get({ owner, repo });
+      return { success: true };
+    } catch (error: any) {
+      if (error.status === 404) {
+        return { success: false, error: "Repository not found" };
+      }
+      if (error.status === 401 || error.status === 403) {
+        return { success: false, error: "No access to this repository" };
+      }
+      return { success: false, error: error.message };
+    }
+  });
+
+  ipcMain.handle("settings:get-repos-path", async () => {
+    return { success: true, data: getReposConfigPath() };
+  });
+
+  ipcMain.handle("settings:open-repos-config", async () => {
+    try {
+      const configPath = getReposConfigPath();
+      await shell.openPath(configPath);
+      return { success: true };
+    } catch (error: any) {
+      return { success: false, error: error.message };
+    }
+  });
+}
