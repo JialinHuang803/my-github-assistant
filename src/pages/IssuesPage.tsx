@@ -1,8 +1,9 @@
 import React, { useState, useMemo, useEffect } from "react";
 import { useSearchParams } from "react-router-dom";
-import type { GitHubIssue } from "../types/github";
+import type { GitHubIssue, TodoLinkedItem } from "../types/github";
 import { IssueList } from "../components/IssueList";
 import { RepoFilter } from "../components/RepoFilter";
+import { useTodos } from "../hooks/useTodos";
 
 interface IssuesPageProps {
   issues: GitHubIssue[];
@@ -14,6 +15,15 @@ export function IssuesPage({ issues, loading, error }: IssuesPageProps) {
   const [searchParams, setSearchParams] = useSearchParams();
   const [allRepos, setAllRepos] = useState<string[]>([]);
   const [selectedRepos, setSelectedRepos] = useState<string[]>([]);
+  const { todos, addTodo } = useTodos();
+
+  const todoLinkedKeys = useMemo(() => {
+    const keys = new Set<string>();
+    for (const t of todos) {
+      if (t.linked) keys.add(`${t.linked.type}:${t.linked.repo}:${t.linked.number}`);
+    }
+    return keys;
+  }, [todos]);
 
   useEffect(() => {
     window.electronAPI.getRepos().then((res) => {
@@ -142,7 +152,19 @@ export function IssuesPage({ issues, loading, error }: IssuesPageProps) {
             <p className="text-sm text-gray-500">Loading issues...</p>
           </div>
         ) : (
-          <IssueList issues={filteredIssues} />
+          <IssueList
+            issues={filteredIssues}
+            todoLinkedKeys={todoLinkedKeys}
+            onAddTodo={(issue) => {
+              const linked: TodoLinkedItem = {
+                url: issue.url,
+                repo: issue.repo,
+                number: issue.number,
+                type: "issue",
+              };
+              addTodo(issue.title, `${issue.repo}#${issue.number}`, "medium", linked);
+            }}
+          />
         )}
       </div>
     </div>

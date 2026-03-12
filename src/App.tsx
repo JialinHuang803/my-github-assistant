@@ -14,6 +14,7 @@ import { IssuesPage } from "./pages/IssuesPage";
 import { PullRequestsPage } from "./pages/PullRequestsPage";
 import { SettingsPage } from "./pages/SettingsPage";
 import { NotificationsPage } from "./pages/NotificationsPage";
+import { TodosPage } from "./pages/TodosPage";
 
 export default function App() {
   const auth = useAuth();
@@ -102,6 +103,7 @@ export default function App() {
               />
             }
           />
+          <Route path="todos" element={<TodosPage />} />
         </Route>
       </Routes>
     </Router>

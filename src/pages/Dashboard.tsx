@@ -1,7 +1,9 @@
 import React, { useState, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
-import type { GitHubIssue, GitHubPullRequest } from "../types/github";
+import type { GitHubIssue, GitHubPullRequest, DashboardList, TodoLinkedItem } from "../types/github";
 import { StatusBadge } from "../components/StatusBadge";
+import { useDashboardLists } from "../hooks/useDashboardLists";
+import { useTodos } from "../hooks/useTodos";
 
 interface DashboardProps {
   issues: GitHubIssue[];
@@ -18,6 +20,17 @@ export function Dashboard({
 }: DashboardProps) {
   const navigate = useNavigate();
   const [search, setSearch] = useState("");
+  const dashLists = useDashboardLists();
+  const [activeTab, setActiveTab] = useState<string | null>(null);
+  const { todos, addTodo } = useTodos();
+
+  const todoLinkedKeys = useMemo(() => {
+    const keys = new Set<string>();
+    for (const t of todos) {
+      if (t.linked) keys.add(`${t.linked.type}:${t.linked.repo}:${t.linked.number}`);
+    }
+    return keys;
+  }, [todos]);
 
   const searchResults = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -52,13 +65,53 @@ export function Dashboard({
     prsByRepo.set(p.repo, (prsByRepo.get(p.repo) || 0) + 1)
   );
 
-  // Recent activity (last 10 items across both)
-  const recentActivity = [...issues, ...pullRequests]
-    .sort(
+  // Select first tab if none selected yet
+  const effectiveTab = activeTab && dashLists.lists.some((l) => l.id === activeTab)
+    ? activeTab
+    : dashLists.lists[0]?.id ?? null;
+
+  const activeList = dashLists.lists.find((l) => l.id === effectiveTab) ?? null;
+
+  const tabItems = useMemo(() => {
+    if (!activeList) return [];
+    const matchRole = (involvement: string[]) =>
+      activeList.role === "any" || involvement.includes(activeList.role);
+
+    const result: (GitHubIssue | GitHubPullRequest)[] = [];
+
+    if (activeList.type !== "pulls") {
+      result.push(
+        ...issues.filter(
+          (i) => i.repo === activeList.repo && matchRole(i.involvement)
+        )
+      );
+    }
+    if (activeList.type !== "issues") {
+      result.push(
+        ...pullRequests.filter(
+          (p) => p.repo === activeList.repo && matchRole(p.involvement)
+        )
+      );
+    }
+
+    return result.sort(
       (a, b) =>
         new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()
-    )
-    .slice(0, 10);
+    );
+  }, [activeList, issues, pullRequests]);
+
+  const getListCount = (list: DashboardList) => {
+    const matchRole = (involvement: string[]) =>
+      list.role === "any" || involvement.includes(list.role);
+    let count = 0;
+    if (list.type !== "pulls") {
+      count += issues.filter((i) => i.repo === list.repo && matchRole(i.involvement)).length;
+    }
+    if (list.type !== "issues") {
+      count += pullRequests.filter((p) => p.repo === list.repo && matchRole(p.involvement)).length;
+    }
+    return count;
+  };
 
   if (loading && issues.length === 0 && pullRequests.length === 0) {
     return (
@@ -257,36 +310,114 @@ export function Dashboard({
         </div>
       </div>
 
-      {/* Recent activity */}
-      <div className="bg-white rounded-lg border border-gray-200 p-4">
-        <h3 className="text-sm font-semibold text-gray-700 mb-3">
-          Recent Activity
-        </h3>
-        <div className="divide-y divide-gray-100">
-          {recentActivity.map((item) => (
-            <div
-              key={item.id}
-              onClick={() => window.electronAPI.openExternal(item.url)}
-              className="flex items-center justify-between py-2 hover:bg-gray-50 transition-colors -mx-2 px-2 rounded cursor-pointer"
-            >
-              <div className="flex items-center gap-2 min-w-0">
-                <span className="text-xs">
-                  {"draft" in item ? "🔀" : "📋"}
+      {/* Dashboard Lists (tabs) */}
+      {dashLists.lists.length > 0 && (
+        <div className="bg-white rounded-lg border border-gray-200 overflow-hidden">
+          {/* Tabs */}
+          <div className="flex border-b border-gray-200 overflow-x-auto">
+            {dashLists.lists.map((list) => (
+              <button
+                key={list.id}
+                onClick={() => setActiveTab(list.id)}
+                className={`px-4 py-2.5 text-sm font-medium whitespace-nowrap border-b-2 transition-colors ${
+                  effectiveTab === list.id
+                    ? "border-blue-600 text-blue-600"
+                    : "border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300"
+                }`}
+              >
+                {list.label}
+                <span className="ml-1.5 text-xs text-gray-400">
+                  ({getListCount(list)})
                 </span>
-                <span className="text-xs text-gray-400 font-mono flex-shrink-0">
-                  {item.repo}#{item.number}
+              </button>
+            ))}
+          </div>
+
+          {/* Tab content */}
+          {activeList && (
+            <div>
+              <div className="px-4 py-2 bg-gray-50 border-b border-gray-100 flex items-center gap-2">
+                <span className="text-xs text-gray-400 font-mono">{activeList.repo}</span>
+                <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium bg-blue-100 text-blue-700">
+                  {activeList.role}
                 </span>
-                <span className="text-sm text-gray-900 truncate">
-                  {item.title}
+                <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium bg-gray-100 text-gray-600">
+                  {activeList.type === "both" ? "issues & PRs" : activeList.type === "issues" ? "issues" : "PRs"}
                 </span>
               </div>
-              <span className="text-xs text-gray-400 flex-shrink-0 ml-2">
-                {new Date(item.updatedAt).toLocaleDateString()}
-              </span>
+              {tabItems.length === 0 ? (
+                <div className="px-4 py-8 text-center text-sm text-gray-400">
+                  No items match this filter
+                </div>
+              ) : (
+                <div className="divide-y divide-gray-100">
+                  {tabItems.map((item) => {
+                    const isPR = "draft" in item;
+                    return (
+                      <div
+                        key={item.id}
+                        onClick={() => window.electronAPI.openExternal(item.url)}
+                        className="flex items-center justify-between px-4 py-2.5 hover:bg-gray-50 cursor-pointer transition-colors"
+                      >
+                        <div className="flex items-center gap-2 min-w-0">
+                          <StatusBadge
+                            state={item.state}
+                            {...(isPR ? { draft: (item as GitHubPullRequest).draft, merged: (item as GitHubPullRequest).merged } : {})}
+                          />
+                          <span className="text-xs">{isPR ? "🔀" : "📋"}</span>
+                          <span className="text-xs text-gray-400 font-mono flex-shrink-0">
+                            #{item.number}
+                          </span>
+                          <span className="text-sm text-gray-900 truncate">
+                            {item.title}
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-2 flex-shrink-0 ml-2">
+                          <span className="text-xs text-gray-400">
+                            {new Date(item.updatedAt).toLocaleDateString()}
+                          </span>
+                          {!todoLinkedKeys.has(`${isPR ? "pr" : "issue"}:${item.repo}:${item.number}`) && (
+                            <button
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                const linked: TodoLinkedItem = {
+                                  url: item.url,
+                                  repo: item.repo,
+                                  number: item.number,
+                                  type: isPR ? "pr" : "issue",
+                                };
+                                addTodo(item.title, `${item.repo}#${item.number}`, "medium", linked);
+                              }}
+                              className="text-xs text-gray-400 hover:text-blue-600 transition-colors"
+                              title="Add to To-Do"
+                            >
+                              📌
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
             </div>
-          ))}
+          )}
         </div>
-      </div>
+      )}
+
+      {dashLists.lists.length === 0 && (
+        <div className="bg-white rounded-lg border border-gray-200 p-6 text-center">
+          <p className="text-sm text-gray-500">
+            📌 No dashboard lists configured.{" "}
+            <span
+              onClick={() => navigate("/settings")}
+              className="text-blue-600 hover:underline cursor-pointer"
+            >
+              Configure in Settings
+            </span>
+          </p>
+        </div>
+      )}
       </>
       )}
     </div>

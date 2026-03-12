@@ -59,6 +59,36 @@ export interface AppNotification {
   ciConclusion?: string | null; // success, failure, neutral, cancelled, etc.
 }
 
+export type TodoPriority = "low" | "medium" | "high";
+
+export interface TodoLinkedItem {
+  url: string;
+  repo: string;
+  number: number;
+  type: "issue" | "pr";
+}
+
+export interface TodoItem {
+  id: string;
+  title: string;
+  description: string;
+  priority: TodoPriority;
+  done: boolean;
+  createdAt: string;
+  linked?: TodoLinkedItem;
+}
+
+export type DashboardListRole = "author" | "assignee" | "reviewer" | "mentioned" | "any";
+export type DashboardListType = "issues" | "pulls" | "both";
+
+export interface DashboardList {
+  id: string;
+  label: string;
+  repo: string;
+  role: DashboardListRole;
+  type: DashboardListType;
+}
+
 // Extend Window to include electronAPI
 declare global {
   interface Window {
@@ -83,6 +113,16 @@ declare global {
       onDeviceCode: (callback: (data: { userCode: string; verificationUri: string }) => void) => () => void;
       onNotificationsUpdate: (callback: (notifications: AppNotification[]) => void) => () => void;
       onReposChanged: (callback: (repos: string[]) => void) => () => void;
+      // Todos
+      getTodos: () => Promise<ApiResponse<TodoItem[]>>;
+      addTodo: (title: string, description: string, priority: TodoPriority, linked?: TodoLinkedItem) => Promise<ApiResponse<TodoItem>>;
+      toggleTodo: (id: string) => Promise<{ success: boolean; error?: string }>;
+      updateTodo: (id: string, updates: Partial<Pick<TodoItem, "title" | "description" | "priority">>) => Promise<{ success: boolean; error?: string }>;
+      deleteTodo: (id: string) => Promise<{ success: boolean; error?: string }>;
+      // Dashboard Lists
+      getDashboardLists: () => Promise<ApiResponse<DashboardList[]>>;
+      addDashboardList: (list: Omit<DashboardList, "id">) => Promise<ApiResponse<DashboardList>>;
+      removeDashboardList: (id: string) => Promise<{ success: boolean; error?: string }>;
     };
   }
 }

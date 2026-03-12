@@ -23,6 +23,8 @@ async function getStore(): Promise<any> {
       lastNotificationCheck: null as string | null,
       dismissedNotifications: [] as string[],
       lastCheckRunStates: {} as Record<string, string>,
+      todos: [] as any[],
+      dashboardLists: [] as any[],
     },
     encryptionKey: "github-assistant-v1",
   });
@@ -93,4 +95,24 @@ export async function getLastCheckRunStates(): Promise<Record<string, string>> {
 export async function setLastCheckRunStates(states: Record<string, string>): Promise<void> {
   const store = await getStore();
   store.set("lastCheckRunStates", states);
+}
+
+export async function getTodos(): Promise<any[]> {
+  const store = await getStore();
+  return store.get("todos") as any[];
+}
+
+export async function setTodos(todos: any[]): Promise<void> {
+  const store = await getStore();
+  store.set("todos", todos);
+}
+
+export async function getDashboardLists(): Promise<any[]> {
+  const store = await getStore();
+  return store.get("dashboardLists") as any[];
+}
+
+export async function setDashboardLists(lists: any[]): Promise<void> {
+  const store = await getStore();
+  store.set("dashboardLists", lists);
 }

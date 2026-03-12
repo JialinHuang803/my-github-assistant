@@ -4,6 +4,8 @@ import { StatusBadge, InvolvementBadge } from "./StatusBadge";
 
 interface IssueListProps {
   issues: GitHubIssue[];
+  onAddTodo?: (issue: GitHubIssue) => void;
+  todoLinkedKeys?: Set<string>;
 }
 
 function timeAgo(dateStr: string): string {
@@ -21,7 +23,7 @@ function timeAgo(dateStr: string): string {
   return `${months}mo ago`;
 }
 
-export function IssueList({ issues }: IssueListProps) {
+export function IssueList({ issues, onAddTodo, todoLinkedKeys }: IssueListProps) {
   if (issues.length === 0) {
     return (
       <div className="text-center py-12 text-gray-500">
@@ -77,11 +79,25 @@ export function IssueList({ issues }: IssueListProps) {
               <span className="text-xs text-gray-400">
                 {timeAgo(issue.updatedAt)}
               </span>
-              {issue.comments > 0 && (
-                <div className="text-xs text-gray-500 mt-1">
-                  💬 {issue.comments}
-                </div>
-              )}
+              <div className="flex items-center gap-2 mt-1 justify-end">
+                {issue.comments > 0 && (
+                  <span className="text-xs text-gray-500">
+                    💬 {issue.comments}
+                  </span>
+                )}
+                {onAddTodo && !todoLinkedKeys?.has(`issue:${issue.repo}:${issue.number}`) && (
+                  <button
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onAddTodo(issue);
+                    }}
+                    className="text-xs text-gray-400 hover:text-blue-600 transition-colors"
+                    title="Add to To-Do"
+                  >
+                    📌
+                  </button>
+                )}
+              </div>
             </div>
           </div>
         </div>

@@ -1,7 +1,8 @@
 import { ipcMain, shell } from "electron";
 import { Octokit } from "@octokit/rest";
-import { getToken, getUsername, getRepos, setRepos } from "./store";
+import { getToken, getUsername, getRepos, setRepos, getTodos, setTodos, getDashboardLists, setDashboardLists } from "./store";
 import { getReposConfigPath } from "./repos-config";
+import { randomUUID } from "crypto";
 
 function parseRepo(fullName: string): { owner: string; repo: string } {
   const [owner, repo] = fullName.split("/");
@@ -244,6 +245,112 @@ export function registerDataIpc() {
     try {
       const configPath = getReposConfigPath();
       await shell.openPath(configPath);
+      return { success: true };
+    } catch (error: any) {
+      return { success: false, error: error.message };
+    }
+  });
+
+  // --- Todos ---
+
+  ipcMain.handle("todos:list", async () => {
+    try {
+      const todos = await getTodos();
+      return { success: true, data: todos };
+    } catch (error: any) {
+      return { success: false, error: error.message, data: [] };
+    }
+  });
+
+  ipcMain.handle("todos:add", async (_event: any, title: string, description: string, priority: string, linked?: any) => {
+    try {
+      const todos = await getTodos();
+      const newTodo: any = {
+        id: randomUUID(),
+        title,
+        description: description || "",
+        priority: priority || "medium",
+        done: false,
+        createdAt: new Date().toISOString(),
+      };
+      if (linked) {
+        newTodo.linked = linked;
+      }
+      todos.push(newTodo);
+      await setTodos(todos);
+      return { success: true, data: newTodo };
+    } catch (error: any) {
+      return { success: false, error: error.message };
+    }
+  });
+
+  ipcMain.handle("todos:toggle", async (_event: any, id: string) => {
+    try {
+      const todos = await getTodos();
+      const todo = todos.find((t: any) => t.id === id);
+      if (!todo) return { success: false, error: "Todo not found" };
+      todo.done = !todo.done;
+      await setTodos(todos);
+      return { success: true };
+    } catch (error: any) {
+      return { success: false, error: error.message };
+    }
+  });
+
+  ipcMain.handle("todos:update", async (_event: any, id: string, updates: Record<string, any>) => {
+    try {
+      const todos = await getTodos();
+      const todo = todos.find((t: any) => t.id === id);
+      if (!todo) return { success: false, error: "Todo not found" };
+      if (updates.title !== undefined) todo.title = updates.title;
+      if (updates.description !== undefined) todo.description = updates.description;
+      if (updates.priority !== undefined) todo.priority = updates.priority;
+      await setTodos(todos);
+      return { success: true };
+    } catch (error: any) {
+      return { success: false, error: error.message };
+    }
+  });
+
+  ipcMain.handle("todos:delete", async (_event: any, id: string) => {
+    try {
+      let todos = await getTodos();
+      todos = todos.filter((t: any) => t.id !== id);
+      await setTodos(todos);
+      return { success: true };
+    } catch (error: any) {
+      return { success: false, error: error.message };
+    }
+  });
+
+  // --- Dashboard Lists ---
+
+  ipcMain.handle("dashboard-lists:get", async () => {
+    try {
+      const lists = await getDashboardLists();
+      return { success: true, data: lists };
+    } catch (error: any) {
+      return { success: false, error: error.message, data: [] };
+    }
+  });
+
+  ipcMain.handle("dashboard-lists:add", async (_event: any, list: { label: string; repo: string; role: string; type: string }) => {
+    try {
+      const lists = await getDashboardLists();
+      const newList = { id: randomUUID(), ...list };
+      lists.push(newList);
+      await setDashboardLists(lists);
+      return { success: true, data: newList };
+    } catch (error: any) {
+      return { success: false, error: error.message };
+    }
+  });
+
+  ipcMain.handle("dashboard-lists:remove", async (_event: any, id: string) => {
+    try {
+      let lists = await getDashboardLists();
+      lists = lists.filter((l: any) => l.id !== id);
+      await setDashboardLists(lists);
       return { success: true };
     } catch (error: any) {
       return { success: false, error: error.message };

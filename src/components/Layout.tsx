@@ -23,6 +23,7 @@ export function Layout({
     { to: "/issues", label: "Issues", icon: "📋" },
     { to: "/pulls", label: "Pull Requests", icon: "🔀" },
     { to: "/notifications", label: "Notifications", icon: "🔔" },
+    { to: "/todos", label: "To-Do", icon: "✅" },
     { to: "/settings", label: "Settings", icon: "⚙️" },
   ];
 

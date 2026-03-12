@@ -25,6 +25,21 @@ contextBridge.exposeInMainWorld("electronAPI", {
   dismissNotification: (id: string) => ipcRenderer.invoke("notifications:dismiss", id),
   dismissAllNotifications: () => ipcRenderer.invoke("notifications:dismiss-all"),
 
+  // Todos
+  getTodos: () => ipcRenderer.invoke("todos:list"),
+  addTodo: (title: string, description: string, priority: string, linked?: any) =>
+    ipcRenderer.invoke("todos:add", title, description, priority, linked),
+  toggleTodo: (id: string) => ipcRenderer.invoke("todos:toggle", id),
+  updateTodo: (id: string, updates: Record<string, any>) =>
+    ipcRenderer.invoke("todos:update", id, updates),
+  deleteTodo: (id: string) => ipcRenderer.invoke("todos:delete", id),
+
+  // Dashboard Lists
+  getDashboardLists: () => ipcRenderer.invoke("dashboard-lists:get"),
+  addDashboardList: (list: { label: string; repo: string; role: string; type: string }) =>
+    ipcRenderer.invoke("dashboard-lists:add", list),
+  removeDashboardList: (id: string) => ipcRenderer.invoke("dashboard-lists:remove", id),
+
   // Events
   onAuthStateChanged: (callback: (loggedIn: boolean) => void) => {
     const handler = (_event: any, loggedIn: boolean) => callback(loggedIn);

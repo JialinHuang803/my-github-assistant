@@ -1,4 +1,20 @@
 import React, { useState, useEffect } from "react";
+import { useDashboardLists } from "../hooks/useDashboardLists";
+import type { DashboardListRole, DashboardListType } from "../types/github";
+
+const ROLE_OPTIONS: { value: DashboardListRole; label: string }[] = [
+  { value: "any", label: "Any involvement" },
+  { value: "author", label: "Author" },
+  { value: "assignee", label: "Assignee" },
+  { value: "reviewer", label: "Reviewer" },
+  { value: "mentioned", label: "Mentioned" },
+];
+
+const TYPE_OPTIONS: { value: DashboardListType; label: string }[] = [
+  { value: "both", label: "Issues & PRs" },
+  { value: "issues", label: "Issues only" },
+  { value: "pulls", label: "PRs only" },
+];
 
 export function SettingsPage() {
   const [repos, setRepos] = useState<string[]>([]);
@@ -20,6 +36,14 @@ export function SettingsPage() {
   const [tokenSaving, setTokenSaving] = useState(false);
   const [tokenError, setTokenError] = useState<string | null>(null);
   const [tokenSuccess, setTokenSuccess] = useState<string | null>(null);
+
+  // Dashboard lists
+  const dashLists = useDashboardLists();
+  const [dlLabel, setDlLabel] = useState("");
+  const [dlRepo, setDlRepo] = useState("");
+  const [dlRole, setDlRole] = useState<DashboardListRole>("any");
+  const [dlType, setDlType] = useState<DashboardListType>("both");
+  const [dlAdding, setDlAdding] = useState(false);
 
   useEffect(() => {
     Promise.all([
@@ -289,6 +313,118 @@ export function SettingsPage() {
           >
             {saving ? "Validating..." : "Add"}
           </button>
+        </div>
+      </div>
+
+      {/* Dashboard Lists */}
+      <div className="bg-white rounded-lg border border-gray-200 p-5 mt-6">
+        <h3 className="text-sm font-semibold text-gray-700 mb-1">
+          Dashboard Lists
+        </h3>
+        <p className="text-xs text-gray-400 mb-4">
+          Configure which lists appear as tabs on the Dashboard. Each list filters by repository and your role.
+        </p>
+
+        {/* Current lists */}
+        <div className="space-y-2 mb-4">
+          {dashLists.lists.map((list) => (
+            <div
+              key={list.id}
+              className="flex items-center justify-between px-3 py-2 bg-gray-50 rounded-lg"
+            >
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="text-sm">📌</span>
+                <span className="text-sm font-medium text-gray-900 truncate">
+                  {list.label}
+                </span>
+                <span className="text-xs text-gray-400 font-mono">
+                  {list.repo}
+                </span>
+                <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium bg-blue-100 text-blue-700">
+                  {list.role}
+                </span>
+                <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium bg-gray-100 text-gray-600">
+                  {list.type === "both" ? "issues & PRs" : list.type === "issues" ? "issues" : "PRs"}
+                </span>
+              </div>
+              <button
+                onClick={() => dashLists.removeList(list.id)}
+                className="text-xs text-red-500 hover:text-red-700 flex-shrink-0 ml-2"
+              >
+                Remove
+              </button>
+            </div>
+          ))}
+          {dashLists.lists.length === 0 && (
+            <p className="text-sm text-gray-400 py-2">
+              No dashboard lists configured. Add one below to see it as a tab on the Dashboard.
+            </p>
+          )}
+        </div>
+
+        {/* Add list form */}
+        <div className="space-y-2">
+          <div className="flex gap-2">
+            <input
+              type="text"
+              value={dlLabel}
+              onChange={(e) => setDlLabel(e.target.value)}
+              placeholder="Label (e.g. My SDK PRs)"
+              className="flex-1 px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+            />
+            <select
+              value={dlRepo}
+              onChange={(e) => setDlRepo(e.target.value)}
+              className="px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+            >
+              <option value="">Select repo...</option>
+              {repos.map((r) => (
+                <option key={r} value={r}>
+                  {r}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="flex gap-2">
+            <select
+              value={dlRole}
+              onChange={(e) => setDlRole(e.target.value as DashboardListRole)}
+              className="flex-1 px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+            >
+              {ROLE_OPTIONS.map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label}
+                </option>
+              ))}
+            </select>
+            <select
+              value={dlType}
+              onChange={(e) => setDlType(e.target.value as DashboardListType)}
+              className="flex-1 px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+            >
+              {TYPE_OPTIONS.map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label}
+                </option>
+              ))}
+            </select>
+            <button
+              onClick={async () => {
+                if (!dlLabel.trim() || !dlRepo) return;
+                setDlAdding(true);
+                await dashLists.addList(dlLabel.trim(), dlRepo, dlRole, dlType);
+                setDlLabel("");
+                setDlRepo("");
+                setDlRole("any");
+                setDlType("both");
+                setDlAdding(false);
+              }}
+              disabled={!dlLabel.trim() || !dlRepo || dlAdding}
+              className="px-4 py-2 bg-blue-600 text-white text-sm font-medium rounded-lg hover:bg-blue-700 disabled:opacity-50 transition-colors"
+            >
+              {dlAdding ? "Adding..." : "Add"}
+            </button>
+          </div>
         </div>
       </div>
 

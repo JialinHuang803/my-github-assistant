@@ -2,6 +2,16 @@
 
 All notable changes to GitHub Assistant will be documented in this file.
 
+## [1.1.0] - 2026-03-12
+
+### Features
+
+- **To-Do List Page** — Create, view, edit, and delete to-do items with title, description, priority (low/medium/high), and done status. Persisted locally via electron-store.
+- **Link Issues/PRs to To-Dos** — Pin any issue or PR as a to-do item via the 📌 button on Issues, Pull Requests, and Dashboard pages. Linked to-dos show a clickable reference badge that opens the item in the browser.
+- **Duplicate Prevention** — The 📌 button automatically hides once an issue/PR is already linked to a to-do.
+- **Configurable Dashboard Lists** — Replace the static "Recent Activity" section with user-configured tabs. Each tab filters issues/PRs by repository and role (author, assignee, reviewer, mentioned, or any). Configure lists in Settings.
+- **Dashboard Lists Settings** — New "Dashboard Lists" section in Settings to add/remove dashboard tabs with repo, role, and type (issues/PRs/both) selectors.
+
 ## [1.0.0] - 2026-03-09
 
 ### Features

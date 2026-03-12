@@ -4,6 +4,8 @@ import { StatusBadge, InvolvementBadge } from "./StatusBadge";
 
 interface PullRequestListProps {
   pullRequests: GitHubPullRequest[];
+  onAddTodo?: (pr: GitHubPullRequest) => void;
+  todoLinkedKeys?: Set<string>;
 }
 
 function timeAgo(dateStr: string): string {
@@ -21,7 +23,7 @@ function timeAgo(dateStr: string): string {
   return `${months}mo ago`;
 }
 
-export function PullRequestList({ pullRequests }: PullRequestListProps) {
+export function PullRequestList({ pullRequests, onAddTodo, todoLinkedKeys }: PullRequestListProps) {
   if (pullRequests.length === 0) {
     return (
       <div className="text-center py-12 text-gray-500">
@@ -89,6 +91,20 @@ export function PullRequestList({ pullRequests }: PullRequestListProps) {
               <span className="text-xs text-gray-400">
                 {timeAgo(pr.updatedAt)}
               </span>
+              {onAddTodo && !todoLinkedKeys?.has(`pr:${pr.repo}:${pr.number}`) && (
+                <div className="mt-1 flex justify-end">
+                  <button
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onAddTodo(pr);
+                    }}
+                    className="text-xs text-gray-400 hover:text-blue-600 transition-colors"
+                    title="Add to To-Do"
+                  >
+                    📌
+                  </button>
+                </div>
+              )}
             </div>
           </div>
         </div>

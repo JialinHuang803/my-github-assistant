@@ -1,8 +1,9 @@
 import React, { useState, useMemo, useEffect } from "react";
 import { useSearchParams } from "react-router-dom";
-import type { GitHubPullRequest } from "../types/github";
+import type { GitHubPullRequest, TodoLinkedItem } from "../types/github";
 import { PullRequestList } from "../components/PullRequestList";
 import { RepoFilter } from "../components/RepoFilter";
+import { useTodos } from "../hooks/useTodos";
 
 interface PullRequestsPageProps {
   pullRequests: GitHubPullRequest[];
@@ -18,6 +19,15 @@ export function PullRequestsPage({
   const [searchParams, setSearchParams] = useSearchParams();
   const [allRepos, setAllRepos] = useState<string[]>([]);
   const [selectedRepos, setSelectedRepos] = useState<string[]>([]);
+  const { todos, addTodo } = useTodos();
+
+  const todoLinkedKeys = useMemo(() => {
+    const keys = new Set<string>();
+    for (const t of todos) {
+      if (t.linked) keys.add(`${t.linked.type}:${t.linked.repo}:${t.linked.number}`);
+    }
+    return keys;
+  }, [todos]);
 
   useEffect(() => {
     window.electronAPI.getRepos().then((res) => {
@@ -146,7 +156,19 @@ export function PullRequestsPage({
             <p className="text-sm text-gray-500">Loading pull requests...</p>
           </div>
         ) : (
-          <PullRequestList pullRequests={filteredPRs} />
+          <PullRequestList
+            pullRequests={filteredPRs}
+            todoLinkedKeys={todoLinkedKeys}
+            onAddTodo={(pr) => {
+              const linked: TodoLinkedItem = {
+                url: pr.url,
+                repo: pr.repo,
+                number: pr.number,
+                type: "pr",
+              };
+              addTodo(pr.title, `${pr.repo}#${pr.number}`, "medium", linked);
+            }}
+          />
         )}
       </div>
     </div>
