@@ -1,6 +1,7 @@
 import { ipcMain, shell } from "electron";
 import { Octokit } from "@octokit/rest";
-import { getToken, getUsername, getRepos, setRepos, getTodos, setTodos, getDashboardLists, setDashboardLists } from "./store";
+import { triggerSyncPush, initSyncRepo, pullRemoteData, applyRemoteData, pushAllData, setSyncSkip, performStartupSync } from "./cloud-sync";
+import { getToken, getUsername, getRepos, setRepos, getTodos, setTodos, getDashboardLists, setDashboardLists, getQuickLinks, setQuickLinks, getSyncEnabled, setSyncEnabled, getSyncRepoName, getLastSyncTimestamp, setSyncRepoName, setSyncFileShas, setLastSyncTimestamp } from "./store";
 import { getReposConfigPath } from "./repos-config";
 import { randomUUID } from "crypto";
 
@@ -124,7 +125,31 @@ async function fetchMyPullRequests(opts: FetchOptions = {}) {
           head: pr.head.ref,
           base: pr.base.ref,
           involvement: getPRInvolvement(pr, username),
+          myReviewState: null as string | null,
         }));
+
+      // Fetch review state for each PR to support "hide approved" filtering
+      await Promise.all(
+        userPRs.map(async (pr) => {
+          try {
+            const { data: reviews } = await octokit.pulls.listReviews({
+              owner,
+              repo,
+              pull_number: pr.number,
+              per_page: 100,
+            });
+            // Find the latest review by the current user
+            const myReviews = reviews
+              .filter((r: any) => r.user?.login === username && r.state !== "COMMENTED")
+              .reverse();
+            if (myReviews.length > 0) {
+              pr.myReviewState = myReviews[0].state;
+            }
+          } catch {
+            // Ignore review fetch errors
+          }
+        })
+      );
 
       allPRs.push(...userPRs);
     } catch (error: any) {
@@ -214,6 +239,7 @@ export function registerDataIpc() {
       // Invalidate caches when repos change
       issuesCache = null;
       prsCache = null;
+      triggerSyncPush("repos");
       return { success: true };
     } catch (error: any) {
       return { success: false, error: error.message };
@@ -278,6 +304,7 @@ export function registerDataIpc() {
       }
       todos.push(newTodo);
       await setTodos(todos);
+      triggerSyncPush("todos");
       return { success: true, data: newTodo };
     } catch (error: any) {
       return { success: false, error: error.message };
@@ -291,6 +318,7 @@ export function registerDataIpc() {
       if (!todo) return { success: false, error: "Todo not found" };
       todo.done = !todo.done;
       await setTodos(todos);
+      triggerSyncPush("todos");
       return { success: true };
     } catch (error: any) {
       return { success: false, error: error.message };
@@ -306,6 +334,7 @@ export function registerDataIpc() {
       if (updates.description !== undefined) todo.description = updates.description;
       if (updates.priority !== undefined) todo.priority = updates.priority;
       await setTodos(todos);
+      triggerSyncPush("todos");
       return { success: true };
     } catch (error: any) {
       return { success: false, error: error.message };
@@ -317,6 +346,7 @@ export function registerDataIpc() {
       let todos = await getTodos();
       todos = todos.filter((t: any) => t.id !== id);
       await setTodos(todos);
+      triggerSyncPush("todos");
       return { success: true };
     } catch (error: any) {
       return { success: false, error: error.message };
@@ -334,13 +364,28 @@ export function registerDataIpc() {
     }
   });
 
-  ipcMain.handle("dashboard-lists:add", async (_event: any, list: { label: string; repo: string; role: string; type: string }) => {
+  ipcMain.handle("dashboard-lists:add", async (_event: any, list: { label: string; repo: string; role: string; type: string; hideApproved?: boolean }) => {
     try {
       const lists = await getDashboardLists();
       const newList = { id: randomUUID(), ...list };
       lists.push(newList);
       await setDashboardLists(lists);
+      triggerSyncPush("dashboardLists");
       return { success: true, data: newList };
+    } catch (error: any) {
+      return { success: false, error: error.message };
+    }
+  });
+
+  ipcMain.handle("dashboard-lists:update", async (_event: any, id: string, updates: Record<string, any>) => {
+    try {
+      const lists = await getDashboardLists();
+      const list = lists.find((l: any) => l.id === id);
+      if (!list) return { success: false, error: "List not found" };
+      Object.assign(list, updates);
+      await setDashboardLists(lists);
+      triggerSyncPush("dashboardLists");
+      return { success: true };
     } catch (error: any) {
       return { success: false, error: error.message };
     }
@@ -351,6 +396,144 @@ export function registerDataIpc() {
       let lists = await getDashboardLists();
       lists = lists.filter((l: any) => l.id !== id);
       await setDashboardLists(lists);
+      triggerSyncPush("dashboardLists");
+      return { success: true };
+    } catch (error: any) {
+      return { success: false, error: error.message };
+    }
+  });
+
+  // --- Quick Links ---
+
+  ipcMain.handle("quicklinks:list", async () => {
+    try {
+      const links = await getQuickLinks();
+      return { success: true, data: links };
+    } catch (error: any) {
+      return { success: false, error: error.message, data: [] };
+    }
+  });
+
+  ipcMain.handle("quicklinks:add", async (_event: any, link: { label: string; url: string; category?: string; subcategory?: string }) => {
+    try {
+      const links = await getQuickLinks();
+      const newLink = {
+        id: randomUUID(),
+        ...link,
+        createdAt: new Date().toISOString(),
+      };
+      links.push(newLink);
+      await setQuickLinks(links);
+      triggerSyncPush("quickLinks");
+      return { success: true, data: newLink };
+    } catch (error: any) {
+      return { success: false, error: error.message };
+    }
+  });
+
+  ipcMain.handle("quicklinks:update", async (_event: any, id: string, updates: Record<string, any>) => {
+    try {
+      const links = await getQuickLinks();
+      const link = links.find((l: any) => l.id === id);
+      if (!link) return { success: false, error: "Link not found" };
+      if (updates.label !== undefined) link.label = updates.label;
+      if (updates.url !== undefined) link.url = updates.url;
+      if (updates.category !== undefined) link.category = updates.category;
+      if (updates.subcategory !== undefined) link.subcategory = updates.subcategory;
+      await setQuickLinks(links);
+      triggerSyncPush("quickLinks");
+      return { success: true };
+    } catch (error: any) {
+      return { success: false, error: error.message };
+    }
+  });
+
+  ipcMain.handle("quicklinks:delete", async (_event: any, id: string) => {
+    try {
+      let links = await getQuickLinks();
+      links = links.filter((l: any) => l.id !== id);
+      await setQuickLinks(links);
+      triggerSyncPush("quickLinks");
+      return { success: true };
+    } catch (error: any) {
+      return { success: false, error: error.message };
+    }
+  });
+}
+
+export function registerSyncIpc() {
+  ipcMain.handle("sync:get-status", async () => {
+    try {
+      const enabled = await getSyncEnabled();
+      const repoName = await getSyncRepoName();
+      const lastSync = await getLastSyncTimestamp();
+      return { success: true, data: { enabled, repoName, lastSync, syncing: false } };
+    } catch (error: any) {
+      return { success: false, error: error.message };
+    }
+  });
+
+  ipcMain.handle("sync:enable", async () => {
+    try {
+      const repoName = await initSyncRepo();
+      await setSyncEnabled(true);
+      // Check if remote repo already has data (second device scenario)
+      try {
+        const remote = await pullRemoteData();
+        const hasRemoteData = remote.todos !== null || remote.dashboardLists !== null || remote.repos !== null;
+        if (hasRemoteData) {
+          // Second device: pull remote data first
+          setSyncSkip(true);
+          try {
+            await applyRemoteData(remote);
+          } finally {
+            setSyncSkip(false);
+          }
+        } else {
+          // First device: push local data
+          await pushAllData();
+        }
+      } catch {
+        // If pull fails, just push local data
+        await pushAllData();
+      }
+      return { success: true, repoName };
+    } catch (error: any) {
+      return { success: false, error: error.message };
+    }
+  });
+
+  ipcMain.handle("sync:disable", async () => {
+    try {
+      await setSyncEnabled(false);
+      await setSyncRepoName(null);
+      await setSyncFileShas({});
+      await setLastSyncTimestamp(null);
+      return { success: true };
+    } catch (error: any) {
+      return { success: false, error: error.message };
+    }
+  });
+
+  ipcMain.handle("sync:pull-now", async () => {
+    try {
+      const remote = await pullRemoteData();
+      setSyncSkip(true);
+      try {
+        await applyRemoteData(remote);
+      } finally {
+        setSyncSkip(false);
+      }
+      await setLastSyncTimestamp(new Date().toISOString());
+      return { success: true };
+    } catch (error: any) {
+      return { success: false, error: error.message };
+    }
+  });
+
+  ipcMain.handle("sync:push-now", async () => {
+    try {
+      await pushAllData();
       return { success: true };
     } catch (error: any) {
       return { success: false, error: error.message };

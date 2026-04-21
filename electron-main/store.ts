@@ -25,6 +25,11 @@ async function getStore(): Promise<any> {
       lastCheckRunStates: {} as Record<string, string>,
       todos: [] as any[],
       dashboardLists: [] as any[],
+      quickLinks: [] as any[],
+      syncEnabled: false,
+      syncRepoName: null as string | null,
+      syncFileShas: {} as Record<string, string>,
+      lastSyncTimestamp: null as string | null,
     },
     encryptionKey: "github-assistant-v1",
   });
@@ -115,4 +120,54 @@ export async function getDashboardLists(): Promise<any[]> {
 export async function setDashboardLists(lists: any[]): Promise<void> {
   const store = await getStore();
   store.set("dashboardLists", lists);
+}
+
+export async function getQuickLinks(): Promise<any[]> {
+  const store = await getStore();
+  return store.get("quickLinks") as any[];
+}
+
+export async function setQuickLinks(links: any[]): Promise<void> {
+  const store = await getStore();
+  store.set("quickLinks", links);
+}
+
+export async function getSyncEnabled(): Promise<boolean> {
+  const store = await getStore();
+  return store.get("syncEnabled") as boolean;
+}
+
+export async function setSyncEnabled(enabled: boolean): Promise<void> {
+  const store = await getStore();
+  store.set("syncEnabled", enabled);
+}
+
+export async function getSyncRepoName(): Promise<string | null> {
+  const store = await getStore();
+  return store.get("syncRepoName") as string | null;
+}
+
+export async function setSyncRepoName(name: string | null): Promise<void> {
+  const store = await getStore();
+  store.set("syncRepoName", name);
+}
+
+export async function getSyncFileShas(): Promise<Record<string, string>> {
+  const store = await getStore();
+  return store.get("syncFileShas") as Record<string, string>;
+}
+
+export async function setSyncFileShas(shas: Record<string, string>): Promise<void> {
+  const store = await getStore();
+  store.set("syncFileShas", shas);
+}
+
+export async function getLastSyncTimestamp(): Promise<string | null> {
+  const store = await getStore();
+  return store.get("lastSyncTimestamp") as string | null;
+}
+
+export async function setLastSyncTimestamp(timestamp: string | null): Promise<void> {
+  const store = await getStore();
+  store.set("lastSyncTimestamp", timestamp);
 }

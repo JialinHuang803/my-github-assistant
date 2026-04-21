@@ -15,6 +15,7 @@ import { PullRequestsPage } from "./pages/PullRequestsPage";
 import { SettingsPage } from "./pages/SettingsPage";
 import { NotificationsPage } from "./pages/NotificationsPage";
 import { TodosPage } from "./pages/TodosPage";
+import { QuickLinksPage } from "./pages/QuickLinksPage";
 
 export default function App() {
   const auth = useAuth();
@@ -104,6 +105,7 @@ export default function App() {
             }
           />
           <Route path="todos" element={<TodosPage />} />
+          <Route path="quicklinks" element={<QuickLinksPage />} />
         </Route>
       </Routes>
     </Router>

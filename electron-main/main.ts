@@ -1,7 +1,8 @@
 import { app, BrowserWindow, ipcMain, shell } from "electron";
 import * as path from "path";
 import { registerAuthIpc } from "./auth";
-import { registerDataIpc } from "./ipc";
+import { registerDataIpc, registerSyncIpc } from "./ipc";
+import { performStartupSync } from "./cloud-sync";
 import { registerNotificationIpc, startNotificationPolling } from "./notifications";
 import { getToken, DEFAULT_REPOS } from "./store";
 import { migrateIfNeeded, watchReposConfig } from "./repos-config";
@@ -41,7 +42,7 @@ function createWindow() {
   });
 }
 
-app.whenReady().then(() => {
+app.whenReady().then(async () => {
   // Migrate repos from electron-store to repos.json on first launch
   migrateIfNeeded(DEFAULT_REPOS);
 
@@ -49,6 +50,7 @@ app.whenReady().then(() => {
   registerDataIpc();
   registerShellIpc();
   registerNotificationIpc();
+  registerSyncIpc();
 
   // Watch repos.json for external changes and notify renderer
   watchReposConfig((repos) => {
@@ -56,6 +58,9 @@ app.whenReady().then(() => {
       win.webContents.send("settings:repos-changed", repos);
     });
   });
+
+  // Pull remote sync data before creating window (non-fatal)
+  await performStartupSync();
 
   // Start notification polling if already authenticated
   getToken().then((token) => {

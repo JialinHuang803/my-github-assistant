@@ -36,9 +36,31 @@ contextBridge.exposeInMainWorld("electronAPI", {
 
   // Dashboard Lists
   getDashboardLists: () => ipcRenderer.invoke("dashboard-lists:get"),
-  addDashboardList: (list: { label: string; repo: string; role: string; type: string }) =>
+  addDashboardList: (list: { label: string; repo: string; role: string; type: string; hideApproved?: boolean }) =>
     ipcRenderer.invoke("dashboard-lists:add", list),
+  updateDashboardList: (id: string, updates: Record<string, any>) =>
+    ipcRenderer.invoke("dashboard-lists:update", id, updates),
   removeDashboardList: (id: string) => ipcRenderer.invoke("dashboard-lists:remove", id),
+
+  // Quick Links
+  getQuickLinks: () => ipcRenderer.invoke("quicklinks:list"),
+  addQuickLink: (link: { label: string; url: string; category?: string; subcategory?: string }) =>
+    ipcRenderer.invoke("quicklinks:add", link),
+  updateQuickLink: (id: string, updates: Record<string, any>) =>
+    ipcRenderer.invoke("quicklinks:update", id, updates),
+  deleteQuickLink: (id: string) => ipcRenderer.invoke("quicklinks:delete", id),
+
+  // Sync
+  getSyncStatus: () => ipcRenderer.invoke("sync:get-status"),
+  enableSync: () => ipcRenderer.invoke("sync:enable"),
+  disableSync: () => ipcRenderer.invoke("sync:disable"),
+  syncPullNow: () => ipcRenderer.invoke("sync:pull-now"),
+  syncPushNow: () => ipcRenderer.invoke("sync:push-now"),
+  onSyncStatusChanged: (callback: (status: { enabled: boolean; repoName: string | null; lastSync: string | null; syncing: boolean; error?: string }) => void) => {
+    const handler = (_event: any, status: any) => callback(status);
+    ipcRenderer.on("sync:status-changed", handler);
+    return () => ipcRenderer.removeListener("sync:status-changed", handler);
+  },
 
   // Events
   onAuthStateChanged: (callback: (loggedIn: boolean) => void) => {

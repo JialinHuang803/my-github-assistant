@@ -32,6 +32,7 @@ export interface GitHubPullRequest {
   head: string;
   base: string;
   involvement: string[];
+  myReviewState?: string | null;
 }
 
 export interface AuthStatus {
@@ -87,6 +88,24 @@ export interface DashboardList {
   repo: string;
   role: DashboardListRole;
   type: DashboardListType;
+  hideApproved?: boolean;
+}
+
+export interface QuickLink {
+  id: string;
+  label: string;
+  url: string;
+  category?: string;
+  subcategory?: string;
+  createdAt: string;
+}
+
+export interface SyncStatus {
+  enabled: boolean;
+  repoName: string | null;
+  lastSync: string | null;
+  syncing: boolean;
+  error?: string;
 }
 
 // Extend Window to include electronAPI
@@ -122,7 +141,20 @@ declare global {
       // Dashboard Lists
       getDashboardLists: () => Promise<ApiResponse<DashboardList[]>>;
       addDashboardList: (list: Omit<DashboardList, "id">) => Promise<ApiResponse<DashboardList>>;
+      updateDashboardList: (id: string, updates: Partial<Omit<DashboardList, "id">>) => Promise<{ success: boolean; error?: string }>;
       removeDashboardList: (id: string) => Promise<{ success: boolean; error?: string }>;
+      // Quick Links
+      getQuickLinks: () => Promise<ApiResponse<QuickLink[]>>;
+      addQuickLink: (link: Omit<QuickLink, "id" | "createdAt">) => Promise<ApiResponse<QuickLink>>;
+      updateQuickLink: (id: string, updates: Partial<Omit<QuickLink, "id" | "createdAt">>) => Promise<{ success: boolean; error?: string }>;
+      deleteQuickLink: (id: string) => Promise<{ success: boolean; error?: string }>;
+      // Sync
+      getSyncStatus: () => Promise<ApiResponse<SyncStatus>>;
+      enableSync: () => Promise<{ success: boolean; repoName?: string; error?: string }>;
+      disableSync: () => Promise<{ success: boolean }>;
+      syncPullNow: () => Promise<{ success: boolean; error?: string }>;
+      syncPushNow: () => Promise<{ success: boolean; error?: string }>;
+      onSyncStatusChanged: (callback: (status: SyncStatus) => void) => () => void;
     };
   }
 }

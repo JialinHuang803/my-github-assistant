@@ -24,6 +24,7 @@ export function Layout({
     { to: "/pulls", label: "Pull Requests", icon: "🔀" },
     { to: "/notifications", label: "Notifications", icon: "🔔" },
     { to: "/todos", label: "To-Do", icon: "✅" },
+    { to: "/quicklinks", label: "Quick Links", icon: "🔗" },
     { to: "/settings", label: "Settings", icon: "⚙️" },
   ];
 

@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { useDashboardLists } from "../hooks/useDashboardLists";
+import { useSync } from "../hooks/useSync";
 import type { DashboardListRole, DashboardListType } from "../types/github";
 
 const ROLE_OPTIONS: { value: DashboardListRole; label: string }[] = [
@@ -43,7 +44,11 @@ export function SettingsPage() {
   const [dlRepo, setDlRepo] = useState("");
   const [dlRole, setDlRole] = useState<DashboardListRole>("any");
   const [dlType, setDlType] = useState<DashboardListType>("both");
+  const [dlHideApproved, setDlHideApproved] = useState(false);
   const [dlAdding, setDlAdding] = useState(false);
+
+  // Cloud sync
+  const sync = useSync();
 
   useEffect(() => {
     Promise.all([
@@ -347,12 +352,27 @@ export function SettingsPage() {
                   {list.type === "both" ? "issues & PRs" : list.type === "issues" ? "issues" : "PRs"}
                 </span>
               </div>
-              <button
-                onClick={() => dashLists.removeList(list.id)}
-                className="text-xs text-red-500 hover:text-red-700 flex-shrink-0 ml-2"
-              >
-                Remove
-              </button>
+              <div className="flex items-center gap-2 flex-shrink-0 ml-2">
+                {list.type !== "issues" && (
+                  <button
+                    onClick={() => dashLists.updateList(list.id, { hideApproved: !list.hideApproved })}
+                    className={`text-xs px-2 py-0.5 rounded transition-colors ${
+                      list.hideApproved
+                        ? "bg-green-100 text-green-700 hover:bg-green-200"
+                        : "bg-gray-100 text-gray-500 hover:bg-gray-200"
+                    }`}
+                    title={list.hideApproved ? "Showing: hiding approved PRs" : "Click to hide approved PRs"}
+                  >
+                    {list.hideApproved ? "✓ Hide approved" : "Hide approved"}
+                  </button>
+                )}
+                <button
+                  onClick={() => dashLists.removeList(list.id)}
+                  className="text-xs text-red-500 hover:text-red-700"
+                >
+                  Remove
+                </button>
+              </div>
             </div>
           ))}
           {dashLists.lists.length === 0 && (
@@ -412,11 +432,12 @@ export function SettingsPage() {
               onClick={async () => {
                 if (!dlLabel.trim() || !dlRepo) return;
                 setDlAdding(true);
-                await dashLists.addList(dlLabel.trim(), dlRepo, dlRole, dlType);
+                await dashLists.addList(dlLabel.trim(), dlRepo, dlRole, dlType, dlHideApproved || undefined);
                 setDlLabel("");
                 setDlRepo("");
                 setDlRole("any");
                 setDlType("both");
+                setDlHideApproved(false);
                 setDlAdding(false);
               }}
               disabled={!dlLabel.trim() || !dlRepo || dlAdding}
@@ -425,7 +446,105 @@ export function SettingsPage() {
               {dlAdding ? "Adding..." : "Add"}
             </button>
           </div>
+          {dlType !== "issues" && (
+            <label className="flex items-center gap-2 text-sm text-gray-600 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={dlHideApproved}
+                onChange={(e) => setDlHideApproved(e.target.checked)}
+                className="rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+              />
+              Hide PRs I've already approved
+            </label>
+          )}
         </div>
+      </div>
+
+      {/* Cloud Sync */}
+      <div className="bg-white rounded-lg border border-gray-200 p-5 mt-6">
+        <h3 className="text-sm font-semibold text-gray-700 mb-1">
+          ☁️ Cloud Sync
+        </h3>
+        <p className="text-xs text-gray-400 mb-4">
+          Sync your todos, dashboard lists, and repo configuration across devices using a private GitHub repository.
+        </p>
+
+        {sync.error && (
+          <div className="mb-3 p-3 bg-red-50 border border-red-200 rounded-lg text-sm text-red-700">
+            {sync.error}
+          </div>
+        )}
+
+        {!sync.status.enabled ? (
+          <div>
+            <p className="text-sm text-gray-500 mb-3">
+              When enabled, a private repository <span className="font-mono text-xs">.github-assistant-sync</span> will be created in your GitHub account to store your settings.
+            </p>
+            <button
+              onClick={sync.enableSync}
+              disabled={sync.enabling}
+              className="px-4 py-2 bg-blue-600 text-white text-sm font-medium rounded-lg hover:bg-blue-700 disabled:opacity-50 transition-colors"
+            >
+              {sync.enabling ? (
+                <span className="flex items-center gap-2">
+                  <span className="animate-spin inline-block w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full" />
+                  Creating sync repository...
+                </span>
+              ) : (
+                "Enable Cloud Sync"
+              )}
+            </button>
+          </div>
+        ) : (
+          <div className="space-y-3">
+            <div className="flex items-center justify-between px-3 py-2 bg-gray-50 rounded-lg">
+              <div className="flex items-center gap-2 text-sm">
+                <span>📦</span>
+                <span className="text-gray-500">Sync repo:</span>
+                <span
+                  onClick={() => sync.status.repoName && window.electronAPI.openExternal(`https://github.com/${sync.status.repoName}`)}
+                  className="text-blue-600 hover:underline cursor-pointer font-mono text-xs"
+                >
+                  {sync.status.repoName}
+                </span>
+              </div>
+              <div className="flex items-center gap-2">
+                <span className="text-xs text-gray-400">
+                  {sync.status.lastSync
+                    ? `Last synced: ${new Date(sync.status.lastSync).toLocaleString()}`
+                    : "Never synced"}
+                </span>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <button
+                onClick={sync.syncNow}
+                disabled={sync.syncing}
+                className="px-3 py-1.5 text-xs font-medium text-blue-600 bg-blue-50 border border-blue-200 rounded-lg hover:bg-blue-100 disabled:opacity-50 transition-colors"
+              >
+                {sync.syncing ? (
+                  <span className="flex items-center gap-1.5">
+                    <span className="animate-spin inline-block w-3 h-3 border-2 border-blue-600 border-t-transparent rounded-full" />
+                    Syncing...
+                  </span>
+                ) : (
+                  "Sync Now"
+                )}
+              </button>
+              <button
+                onClick={sync.disableSync}
+                className="px-3 py-1.5 text-xs font-medium text-red-500 bg-red-50 border border-red-200 rounded-lg hover:bg-red-100 transition-colors"
+              >
+                Disable Sync
+              </button>
+            </div>
+
+            <p className="text-[11px] text-gray-300">
+              Data syncs automatically when you make changes. The sync repository will not be deleted when you disable sync.
+            </p>
+          </div>
+        )}
       </div>
 
       {/* Personal Access Token */}

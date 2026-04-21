@@ -2,6 +2,14 @@
 
 All notable changes to GitHub Assistant will be documented in this file.
 
+## [1.2.0] - 2026-04-22
+
+### Features
+
+- **Hide Approved PRs** — Dashboard lists for PRs can now hide PRs you've already approved. Toggle per-list in Settings.
+- **Cloud Sync** — Sync todos, dashboard lists, repos, and quick links across devices via a private GitHub repo (`.github-assistant-sync`). Enable in Settings with one click.
+- **Quick Links** — New page with two-level categorization (optional category + subcategory). Add, edit, delete links with autocomplete suggestions. Links open in external browser. Synced via cloud sync.
+
 ## [1.1.0] - 2026-03-12
 
 ### Features

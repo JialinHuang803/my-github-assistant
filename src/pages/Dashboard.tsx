@@ -89,7 +89,10 @@ export function Dashboard({
     if (activeList.type !== "issues") {
       result.push(
         ...pullRequests.filter(
-          (p) => p.repo === activeList.repo && matchRole(p.involvement)
+          (p) =>
+            p.repo === activeList.repo &&
+            matchRole(p.involvement) &&
+            !(activeList.hideApproved && (p as GitHubPullRequest).myReviewState === "APPROVED")
         )
       );
     }
@@ -108,7 +111,12 @@ export function Dashboard({
       count += issues.filter((i) => i.repo === list.repo && matchRole(i.involvement)).length;
     }
     if (list.type !== "issues") {
-      count += pullRequests.filter((p) => p.repo === list.repo && matchRole(p.involvement)).length;
+      count += pullRequests.filter(
+        (p) =>
+          p.repo === list.repo &&
+          matchRole(p.involvement) &&
+          !(list.hideApproved && (p as GitHubPullRequest).myReviewState === "APPROVED")
+      ).length;
     }
     return count;
   };

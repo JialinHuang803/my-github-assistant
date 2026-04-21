@@ -24,8 +24,8 @@ export function useDashboardLists() {
   }, [fetchLists]);
 
   const addList = useCallback(
-    async (label: string, repo: string, role: DashboardListRole, type: DashboardListType) => {
-      const res = await window.electronAPI.addDashboardList({ label, repo, role, type });
+    async (label: string, repo: string, role: DashboardListRole, type: DashboardListType, hideApproved?: boolean) => {
+      const res = await window.electronAPI.addDashboardList({ label, repo, role, type, hideApproved });
       if (res.success && res.data) {
         setLists((prev) => [...prev, res.data!]);
       }
@@ -33,6 +33,16 @@ export function useDashboardLists() {
     },
     []
   );
+
+  const updateList = useCallback(async (id: string, updates: Partial<Omit<DashboardList, "id">>) => {
+    const res = await window.electronAPI.updateDashboardList(id, updates);
+    if (res.success) {
+      setLists((prev) =>
+        prev.map((l) => (l.id === id ? { ...l, ...updates } : l))
+      );
+    }
+    return res;
+  }, []);
 
   const removeList = useCallback(async (id: string) => {
     const res = await window.electronAPI.removeDashboardList(id);
@@ -42,5 +52,5 @@ export function useDashboardLists() {
     return res;
   }, []);
 
-  return { lists, loading, addList, removeList, refetch: fetchLists };
+  return { lists, loading, addList, updateList, removeList, refetch: fetchLists };
 }
