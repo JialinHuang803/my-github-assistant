@@ -4,6 +4,7 @@ import { triggerSyncPush, initSyncRepo, pullRemoteData, applyRemoteData, pushAll
 import { getToken, getUsername, getRepos, setRepos, getTodos, setTodos, getDashboardLists, setDashboardLists, getQuickLinks, setQuickLinks, getSyncEnabled, setSyncEnabled, getSyncRepoName, getLastSyncTimestamp, setSyncRepoName, setSyncFileShas, setLastSyncTimestamp } from "./store";
 import { getReposConfigPath } from "./repos-config";
 import { randomUUID } from "crypto";
+import { triggerNotificationPoll } from "./notifications";
 
 function parseRepo(fullName: string): { owner: string; repo: string } {
   const [owner, repo] = fullName.split("/");
@@ -223,6 +224,12 @@ export function registerDataIpc() {
       ]);
       issuesCache = { data: issues, timestamp: Date.now() };
       prsCache = { data: prs, timestamp: Date.now() };
+
+      // Also trigger notification + CI poll on manual refresh
+      triggerNotificationPoll().catch((err) =>
+        console.error("Notification poll on refresh failed:", err.message)
+      );
+
       return { success: true, issues, prs };
     } catch (error: any) {
       return { success: false, error: error.message };

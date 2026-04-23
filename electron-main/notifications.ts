@@ -10,7 +10,12 @@ import {
   setDismissedNotifications,
   getLastCheckRunStates,
   setLastCheckRunStates,
+  getNativeNotifPrefs,
+  setNativeNotifPrefs,
 } from "./store";
+import { showBatchNotifications } from "./native-notify";
+
+export type NotificationType = "assign" | "mention" | "review_requested" | "ci_update";
 
 interface AppNotification {
   id: string;
@@ -27,9 +32,10 @@ interface AppNotification {
 let notificationsCache: AppNotification[] = [];
 let notifInterval: ReturnType<typeof setInterval> | null = null;
 let ciInterval: ReturnType<typeof setInterval> | null = null;
+let isFirstNotifPoll = true;
+let isFirstCIPoll = true;
 
-const NOTIF_POLL_MS = 2 * 60 * 1000; // 2 minutes
-const CI_POLL_MS = 3 * 60 * 1000; // 3 minutes
+const POLL_MS = 3 * 60 * 1000; // 3 minutes for both
 
 async function getOctokit(): Promise<Octokit | null> {
   const token = await getToken();
@@ -222,7 +228,23 @@ async function pollNotifications() {
     if (newGhNotifs.length > 0) {
       notificationsCache = [...newGhNotifs, ...notificationsCache];
       broadcastNotifications();
+
+      // Fire native notifications (skip first poll = baseline)
+      if (!isFirstNotifPoll) {
+        const unread = newGhNotifs.filter((n) => !n.read);
+        if (unread.length > 0) {
+          showBatchNotifications(
+            unread.map((n) => ({
+              title: `${n.reason} — ${n.repo}`,
+              body: n.title,
+              url: n.url,
+              type: n.type as NotificationType,
+            }))
+          );
+        }
+      }
     }
+    isFirstNotifPoll = false;
   } catch (error: any) {
     console.error("Notification poll error:", error.message);
   }
@@ -235,7 +257,23 @@ async function pollCI() {
     if (ciNotifs.length > 0) {
       notificationsCache = [...ciNotifs, ...notificationsCache];
       broadcastNotifications();
+
+      // Fire native notifications (skip first poll = baseline)
+      if (!isFirstCIPoll) {
+        const unread = ciNotifs.filter((n) => !n.read);
+        if (unread.length > 0) {
+          showBatchNotifications(
+            unread.map((n) => ({
+              title: n.title,
+              body: `${n.repo} — ${n.reason}`,
+              url: n.url,
+              type: "ci_update" as NotificationType,
+            }))
+          );
+        }
+      }
     }
+    isFirstCIPoll = false;
   } catch (error: any) {
     console.error("CI poll error:", error.message);
   }
@@ -249,13 +287,13 @@ function trimCache() {
 }
 
 export function startNotificationPolling() {
-  // Initial fetch
+  // Initial fetch (baseline — no native toasts)
   pollNotifications().then(trimCache);
   pollCI().then(trimCache);
 
   // Set up intervals
-  notifInterval = setInterval(() => pollNotifications().then(trimCache), NOTIF_POLL_MS);
-  ciInterval = setInterval(() => pollCI().then(trimCache), CI_POLL_MS);
+  notifInterval = setInterval(() => pollNotifications().then(trimCache), POLL_MS);
+  ciInterval = setInterval(() => pollCI().then(trimCache), POLL_MS);
 }
 
 export function stopNotificationPolling() {
@@ -263,6 +301,15 @@ export function stopNotificationPolling() {
   if (ciInterval) clearInterval(ciInterval);
   notifInterval = null;
   ciInterval = null;
+  isFirstNotifPoll = true;
+  isFirstCIPoll = true;
+}
+
+// Exposed for manual refresh integration
+export async function triggerNotificationPoll() {
+  await pollNotifications();
+  await pollCI();
+  trimCache();
 }
 
 export function registerNotificationIpc() {
@@ -289,6 +336,15 @@ export function registerNotificationIpc() {
     const merged = [...new Set([...dismissed, ...ids])].slice(-200);
     await setDismissedNotifications(merged);
     broadcastNotifications();
+    return { success: true };
+  });
+
+  ipcMain.handle("notifications:get-native-prefs", async () => {
+    return { success: true, data: await getNativeNotifPrefs() };
+  });
+
+  ipcMain.handle("notifications:set-native-prefs", async (_event: any, prefs: { enabled: boolean; types: string[] }) => {
+    await setNativeNotifPrefs(prefs);
     return { success: true };
   });
 }

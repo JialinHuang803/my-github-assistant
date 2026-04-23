@@ -108,6 +108,11 @@ export interface SyncStatus {
   error?: string;
 }
 
+export interface NativeNotifPrefs {
+  enabled: boolean;
+  types: NotificationType[];
+}
+
 // Extend Window to include electronAPI
 declare global {
   interface Window {
@@ -128,6 +133,8 @@ declare global {
       getNotifications: () => Promise<ApiResponse<AppNotification[]>>;
       dismissNotification: (id: string) => Promise<{ success: boolean }>;
       dismissAllNotifications: () => Promise<{ success: boolean }>;
+      getNativeNotifPrefs: () => Promise<ApiResponse<NativeNotifPrefs>>;
+      setNativeNotifPrefs: (prefs: NativeNotifPrefs) => Promise<{ success: boolean }>;
       onAuthStateChanged: (callback: (loggedIn: boolean) => void) => () => void;
       onDeviceCode: (callback: (data: { userCode: string; verificationUri: string }) => void) => () => void;
       onNotificationsUpdate: (callback: (notifications: AppNotification[]) => void) => () => void;

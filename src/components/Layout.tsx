@@ -88,6 +88,9 @@ export function Layout({
               Sign out
             </button>
           </div>
+          <p className="text-[10px] text-gray-300 text-center">
+            v{__APP_VERSION__}
+          </p>
         </div>
       </aside>
 

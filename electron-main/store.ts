@@ -30,6 +30,7 @@ async function getStore(): Promise<any> {
       syncRepoName: null as string | null,
       syncFileShas: {} as Record<string, string>,
       lastSyncTimestamp: null as string | null,
+      nativeNotifPrefs: { enabled: true, types: ["assign", "mention", "review_requested", "ci_update"] },
     },
     encryptionKey: "github-assistant-v1",
   });
@@ -160,6 +161,28 @@ export async function getSyncFileShas(): Promise<Record<string, string>> {
 export async function setSyncFileShas(shas: Record<string, string>): Promise<void> {
   const store = await getStore();
   store.set("syncFileShas", shas);
+}
+
+// Native notification preferences
+export interface NativeNotifPrefs {
+  enabled: boolean;
+  types: string[];
+}
+
+const DEFAULT_NATIVE_NOTIF_PREFS: NativeNotifPrefs = {
+  enabled: true,
+  types: ["assign", "mention", "review_requested", "ci_update"],
+};
+
+export async function getNativeNotifPrefs(): Promise<NativeNotifPrefs> {
+  const store = await getStore();
+  const prefs = store.get("nativeNotifPrefs") as NativeNotifPrefs | undefined;
+  return prefs || DEFAULT_NATIVE_NOTIF_PREFS;
+}
+
+export async function setNativeNotifPrefs(prefs: NativeNotifPrefs): Promise<void> {
+  const store = await getStore();
+  store.set("nativeNotifPrefs", prefs);
 }
 
 export async function getLastSyncTimestamp(): Promise<string | null> {

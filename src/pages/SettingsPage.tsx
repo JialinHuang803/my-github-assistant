@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { useDashboardLists } from "../hooks/useDashboardLists";
 import { useSync } from "../hooks/useSync";
-import type { DashboardListRole, DashboardListType } from "../types/github";
+import type { DashboardListRole, DashboardListType, NativeNotifPrefs, NotificationType } from "../types/github";
 
 const ROLE_OPTIONS: { value: DashboardListRole; label: string }[] = [
   { value: "any", label: "Any involvement" },
@@ -50,6 +50,20 @@ export function SettingsPage() {
   // Cloud sync
   const sync = useSync();
 
+  // Native notification preferences
+  const [notifPrefs, setNotifPrefs] = useState<NativeNotifPrefs>({
+    enabled: true,
+    types: ["assign", "mention", "review_requested", "ci_update"],
+  });
+  const [notifPrefsLoading, setNotifPrefsLoading] = useState(true);
+
+  const NOTIF_TYPE_OPTIONS: { value: NotificationType; label: string; emoji: string }[] = [
+    { value: "assign", label: "Assigned to me", emoji: "👤" },
+    { value: "mention", label: "Mentioned", emoji: "💬" },
+    { value: "review_requested", label: "Review requested", emoji: "👀" },
+    { value: "ci_update", label: "CI/Pipeline updates", emoji: "🔄" },
+  ];
+
   useEffect(() => {
     Promise.all([
       window.electronAPI.getRepos(),
@@ -58,6 +72,11 @@ export function SettingsPage() {
       if (reposRes.success && reposRes.data) setRepos(reposRes.data);
       if (pathRes.success && pathRes.data) setConfigPath(pathRes.data);
       setLoading(false);
+    });
+
+    window.electronAPI.getNativeNotifPrefs().then((res) => {
+      if (res.success && res.data) setNotifPrefs(res.data);
+      setNotifPrefsLoading(false);
     });
   }, []);
 
@@ -460,6 +479,75 @@ export function SettingsPage() {
         </div>
       </div>
 
+      {/* Native Notifications */}
+      <div className="bg-white rounded-lg border border-gray-200 p-5 mt-6">
+        <h3 className="text-sm font-semibold text-gray-700 mb-1">
+          🔔 Desktop Notifications
+        </h3>
+        <p className="text-xs text-gray-400 mb-4">
+          Show native Windows notifications when important GitHub events occur.
+        </p>
+
+        {notifPrefsLoading ? (
+          <div className="flex items-center gap-2 text-sm text-gray-400">
+            <span className="animate-spin inline-block w-3.5 h-3.5 border-2 border-gray-300 border-t-blue-600 rounded-full" />
+            Loading...
+          </div>
+        ) : (
+          <div className="space-y-3">
+            {/* Master toggle */}
+            <label className="flex items-center justify-between cursor-pointer">
+              <span className="text-sm text-gray-700 font-medium">Enable desktop notifications</span>
+              <button
+                onClick={async () => {
+                  const updated = { ...notifPrefs, enabled: !notifPrefs.enabled };
+                  setNotifPrefs(updated);
+                  await window.electronAPI.setNativeNotifPrefs(updated);
+                }}
+                className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
+                  notifPrefs.enabled ? "bg-blue-600" : "bg-gray-300"
+                }`}
+              >
+                <span
+                  className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
+                    notifPrefs.enabled ? "translate-x-6" : "translate-x-1"
+                  }`}
+                />
+              </button>
+            </label>
+
+            {/* Per-type toggles */}
+            {notifPrefs.enabled && (
+              <div className="space-y-2 pl-1">
+                <p className="text-xs text-gray-400">Notify me when:</p>
+                {NOTIF_TYPE_OPTIONS.map((opt) => {
+                  const isChecked = notifPrefs.types.includes(opt.value);
+                  return (
+                    <label key={opt.value} className="flex items-center gap-2 text-sm text-gray-600 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={isChecked}
+                        onChange={async () => {
+                          const types = isChecked
+                            ? notifPrefs.types.filter((t) => t !== opt.value)
+                            : [...notifPrefs.types, opt.value];
+                          const updated = { ...notifPrefs, types };
+                          setNotifPrefs(updated);
+                          await window.electronAPI.setNativeNotifPrefs(updated);
+                        }}
+                        className="rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+                      />
+                      <span>{opt.emoji}</span>
+                      <span>{opt.label}</span>
+                    </label>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+
       {/* Cloud Sync */}
       <div className="bg-white rounded-lg border border-gray-200 p-5 mt-6">
         <h3 className="text-sm font-semibold text-gray-700 mb-1">
@@ -541,7 +629,7 @@ export function SettingsPage() {
             </div>
 
             <p className="text-[11px] text-gray-300">
-              Data syncs automatically when you make changes. The sync repository will not be deleted when you disable sync.
+              Data syncs automatically 5 minutes after your last change, batching rapid edits into a single push. Use "Sync Now" to push immediately. The sync repository will not be deleted when you disable sync.
             </p>
           </div>
         )}

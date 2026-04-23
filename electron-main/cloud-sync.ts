@@ -40,6 +40,8 @@ const debounceTimers: Record<string, NodeJS.Timeout> = {};
 const inFlight: Record<string, boolean> = {};
 let _skipSync = false;
 
+const SYNC_DEBOUNCE_MS = 5 * 60 * 1000; // 5 minutes — batch rapid edits into one push
+
 async function getOctokit(): Promise<Octokit> {
   const token = await getToken();
   if (!token) throw new Error("Not authenticated");
@@ -254,7 +256,7 @@ export function triggerSyncPush(dataType: SyncDataType): void {
         } finally {
           inFlight[dataType] = false;
         }
-      }, 500);
+      }, SYNC_DEBOUNCE_MS);
     })
     .catch((err) => {
       console.error("[cloud-sync] Failed to check sync status:", err);

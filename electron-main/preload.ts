@@ -24,6 +24,9 @@ contextBridge.exposeInMainWorld("electronAPI", {
   getNotifications: () => ipcRenderer.invoke("notifications:get"),
   dismissNotification: (id: string) => ipcRenderer.invoke("notifications:dismiss", id),
   dismissAllNotifications: () => ipcRenderer.invoke("notifications:dismiss-all"),
+  getNativeNotifPrefs: () => ipcRenderer.invoke("notifications:get-native-prefs"),
+  setNativeNotifPrefs: (prefs: { enabled: boolean; types: string[] }) =>
+    ipcRenderer.invoke("notifications:set-native-prefs", prefs),
 
   // Todos
   getTodos: () => ipcRenderer.invoke("todos:list"),
